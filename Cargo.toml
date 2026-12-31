@@ -1,0 +1,13 @@
+[package]
+name = "playbook-check"
+description = "Checks the playbooks: their format, and with quintet that every reply loses"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+jsonschema = { version = "0.33", default-features = false }
+quintet = { git = "https://github.com/renju-note/quintet", tag = "v1.0.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

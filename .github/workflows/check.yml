@@ -1,0 +1,67 @@
+# Checks every change: the tool, the playbooks' format and numbers, and for
+# each playbook that changed, or all if the tool did, the proof.
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    outputs:
+      proofs: ${{ steps.changed.outputs.proofs }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2.9.3
+      - run: cargo fmt --check
+      - run: cargo clippy --release --all-targets -- -D warnings
+      - run: cargo test --release
+      - run: cargo run --release -- playbooks/*.json
+      - id: changed
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed() { git diff --name-only --diff-filter=d "$BASE" HEAD -- "$@"; }
+          if [ -n "$(changed src Cargo.toml Cargo.lock)" ]; then
+            files=$(ls playbooks/*.json)
+          else
+            files=$(changed 'playbooks/*.json')
+          fi
+          echo "proofs=$(printf '%s' "$files" | jq -Rsc 'split("\n") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+
+  proof:
+    needs: format
+    if: github.event_name == 'pull_request' && needs.format.outputs.proofs != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        playbook: ${{ fromJSON(needs.format.outputs.proofs) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2.9.3
+      - run: cargo run --release -- --proof "$PLAYBOOK"
+        env:
+          PLAYBOOK: ${{ matrix.playbook }}

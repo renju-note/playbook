@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/renju-note/playbook/main/schema/playbook-v1.schema.json",
+  "title": "Playbook",
+  "description": "A Renju opening that one side wins against every reply: the winner's move at each position that has no mate by fours or threats yet. What a schema cannot say is checked by this repository's `playbook-check`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "version", "opening", "winner", "sources", "positions"],
+  "properties": {
+    "$schema": {
+      "description": "Where this schema is.",
+      "type": "string"
+    },
+    "version": {
+      "description": "The version of the format. A change that breaks readers makes a new one, with a schema of its own.",
+      "const": 1
+    },
+    "opening": { "$ref": "#/$defs/opening" },
+    "winner": {
+      "description": "Who wins, when the other side may play anywhere: no swaps, no offered moves.",
+      "$ref": "#/$defs/player"
+    },
+    "sources": { "$ref": "#/$defs/sources" },
+    "positions": {
+      "description": "The positions with the winner to move that have a move to know. A position is here once, in one of its orientations: turned or mirrored ones, and other orders of the moves, are the same position. A reply that leads to no position of the file loses to a mate by fours or threats (VCF or VCT).",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/position" }
+    }
+  },
+  "$defs": {
+    "point": {
+      "description": "A point of the board: the column `A` to `O` from the left, the row 1 to 15 from the bottom.",
+      "type": "string",
+      "pattern": "^[A-O]([1-9]|1[0-5])$"
+    },
+    "stones": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/point" }
+    },
+    "player": { "enum": ["black", "white"] },
+    "opening": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "moves"],
+      "properties": {
+        "id": {
+          "description": "`D1` to `D13` for the direct openings, `I1` to `I13` for the indirect ones.",
+          "type": "string",
+          "pattern": "^[DI]([1-9]|1[0-3])$"
+        },
+        "name": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ja", "en"],
+          "properties": {
+            "ja": { "type": "string", "minLength": 1 },
+            "en": { "type": "string", "minLength": 1 }
+          }
+        },
+        "moves": {
+          "description": "The first three moves, Black's first.",
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/point" }
+        }
+      }
+    },
+    "sources": {
+      "description": "What the file was made with, for people to read.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["moves", "proof"],
+      "properties": {
+        "moves": {
+          "description": "The engine that chose the winner's moves.",
+          "type": "string"
+        },
+        "proof": {
+          "description": "The solver that proved them.",
+          "type": "string"
+        },
+        "estimates": {
+          "description": "The engine behind the `estimate` of the positions, and how long it read.",
+          "type": "string"
+        }
+      }
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["black", "white", "move", "longest", "size"],
+      "properties": {
+        "black": { "description": "Black's stones.", "$ref": "#/$defs/stones" },
+        "white": { "description": "White's stones.", "$ref": "#/$defs/stones" },
+        "move": {
+          "description": "The winner's move: proven to win, though others may too.",
+          "$ref": "#/$defs/point"
+        },
+        "longest": {
+          "description": "How many moves the longest line of the file's proof has from here, `move` included, to the five or the four that cannot be stopped. A shorter win may exist.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "size": {
+          "description": "How many positions of the file the winner may meet from here, this one included.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "estimate": { "$ref": "#/$defs/estimate" }
+      }
+    },
+    "estimate": {
+      "description": "How hard the win is, by an engine's values. Nothing here is proven.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["difficulty", "miss", "others"],
+      "properties": {
+        "difficulty": {
+          "description": "How many 50:50 choices in a row the winner has to get right from here to the win, against the replies that make it hardest.",
+          "type": "number",
+          "minimum": 0
+        },
+        "miss": {
+          "description": "How often, in percent, a player who goes by the engine's first look plays a move here with no win in sight.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "others": {
+          "description": "The other moves worth a word, the most tempting first.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["move", "verdict"],
+            "properties": {
+              "move": { "$ref": "#/$defs/point" },
+              "verdict": {
+                "description": "`mate`: the engine reports a mate. `good`: its value looks winning. `none`: it sees no win.",
+                "enum": ["mate", "good", "none"]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
