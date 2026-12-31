@@ -69,6 +69,10 @@ impl Book {
             if !moves.iter().all(|&p| rules::is_legal(&board, winner, p)) {
                 return wrong("a move is not legal");
             }
+            let led = moves.iter().map(|&p| Key::of(&board.with_stone(winner, p)));
+            if led.collect::<HashSet<_>>().len() != moves.len() {
+                return wrong("a move is told twice, or two that symmetry makes the same");
+            }
             if index.insert(Key::of(&board), i).is_some() {
                 return wrong("here twice");
             }

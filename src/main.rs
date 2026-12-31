@@ -183,6 +183,16 @@ mod tests {
         assert!(failure(", \"A1\"]", "]").contains("turn"));
         assert!(failure("\"move\": \"G9\"", "\"move\": \"A1\"").contains("not legal"));
         assert!(failure("\"G8\"]", "\"G7\"]").contains("does not lead"));
+        // The book's own move among the others.
+        let twins = small(|text| {
+            text.replace(r#""proof": """#, r#""proof": "", "estimates": """#)
+                .replace(
+                    r#""size": 1 }"#,
+                    r#""size": 1, "estimate": { "difficulty": 0, "miss": 0,
+                    "others": [{ "move": "G9", "verdict": "good" }] } }"#,
+                )
+        });
+        assert!(twins.err().unwrap().contains("told twice"));
     }
 
     #[test]
