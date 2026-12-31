@@ -101,13 +101,20 @@
           "description": "The winner's move: proven to win, though others may too.",
           "$ref": "#/$defs/point"
         },
+        "delays": {
+          "description": "Replies to `move` that only delay the loss: each makes a four, and once `move` of the position it leads to has blocked it, every reply that needs an answer had the same one without the two stones. Those positions are in the file, but the numbers of this one leave them out. A file may leave a delay unmarked.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/point" }
+        },
         "longest": {
-          "description": "How many moves the longest line of the file's proof has from here, `move` included, to the five or the four that cannot be stopped. A shorter win may exist.",
+          "description": "How many moves the longest line of the file's proof has from here, `move` included and `delays` left out, to the five or the four that cannot be stopped. A shorter win may exist.",
           "type": "integer",
           "minimum": 1
         },
         "size": {
-          "description": "How many positions of the file the winner may meet from here, this one included.",
+          "description": "How many positions of the file the winner may meet from here, this one included and those after `delays` left out.",
           "type": "integer",
           "minimum": 1
         },
@@ -121,7 +128,7 @@
       "required": ["difficulty", "miss", "others"],
       "properties": {
         "difficulty": {
-          "description": "How many 50:50 choices in a row the winner has to get right from here to the win, against the replies that make it hardest.",
+          "description": "How many 50:50 choices in a row the winner has to get right from here to the win, against the replies that make it hardest, `delays` left out.",
           "type": "number",
           "minimum": 0
         },

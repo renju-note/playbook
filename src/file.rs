@@ -37,6 +37,8 @@ pub struct Position {
     white: Vec<String>,
     #[serde(rename = "move")]
     best: String,
+    #[serde(default)]
+    delays: Vec<String>,
     pub longest: usize,
     pub size: usize,
     pub estimate: Option<Estimate>,
@@ -98,6 +100,11 @@ impl Position {
 
     pub fn best(&self) -> Point {
         point(&self.best)
+    }
+
+    /// The replies said to only delay the loss.
+    pub fn delays(&self) -> Vec<Point> {
+        points(&self.delays).0
     }
 
     /// Every stone, to see that no two are on one point.
