@@ -2,17 +2,19 @@
 //!
 //! Without options, what takes seconds: the schema, that the positions are
 //! legal, unique and reached from the opening, and that the numbers agree
-//! with them. `--proof` also proves with quintet that every reply loses,
+//! with them and the delays are ones. `--proof` also proves with quintet that every reply loses,
 //! which takes minutes for a file. `--all-replies` searches a mate afresh
 //! after each reply, instead of asking whether the winner's threat still
 //! holds, which takes hours.
 
 mod book;
+mod delay;
 mod file;
 mod prover;
 mod rules;
 
 use book::{Book, Key};
+use delay::Delays;
 use file::Playbook;
 use prover::Prover;
 use quintet::board::Board;
@@ -61,6 +63,7 @@ fn check(path: &Path, proof: bool, all_replies: bool) -> Result<String, String> 
         return Err(format!("the file's name is not {name}.json"));
     }
     book.check_numbers()?;
+    Delays::new(&book).check()?;
     let count = book.file.positions.len();
     if !proof {
         return Ok(format!("{count} positions, not proven"));
@@ -180,6 +183,16 @@ mod tests {
         assert!(failure(", \"A1\"]", "]").contains("turn"));
         assert!(failure("\"move\": \"G9\"", "\"move\": \"A1\"").contains("not legal"));
         assert!(failure("\"G8\"]", "\"G7\"]").contains("does not lead"));
+        // The book's own move among the others.
+        let twins = small(|text| {
+            text.replace(r#""proof": """#, r#""proof": "", "estimates": """#)
+                .replace(
+                    r#""size": 1 }"#,
+                    r#""size": 1, "estimate": { "difficulty": 0, "miss": 0,
+                    "others": [{ "move": "G9", "verdict": "good" }] } }"#,
+                )
+        });
+        assert!(twins.err().unwrap().contains("told twice"));
     }
 
     #[test]
@@ -195,5 +208,58 @@ mod tests {
         let mut prover = Prover::new(book.winner);
         let why = prove_replies(&book, &mut prover, &after, false, &Mutex::default()).unwrap_err();
         assert!(why.contains("has no answer"), "{why}");
+    }
+
+    /// White wins: after F1, Black's M8 makes a four with J8, K8 and L8 that
+    /// I8 blocks, and what follows is as without them, unless `change`d.
+    fn delayed(change: impl Fn(String) -> String) -> Result<(), String> {
+        let text = r#"{
+            "$schema": "", "version": 1, "winner": "white",
+            "opening": { "id": "D13", "name": { "ja": "遊星", "en": "Yusei" }, "moves": ["J8", "N8", "K8"] },
+            "sources": { "moves": "", "proof": "" },
+            "positions": [
+                { "black": ["J8", "K8"], "white": ["N8"], "move": "A1", "longest": 7, "size": 3 },
+                { "black": ["J8", "K8", "L8"], "white": ["N8", "A1"], "move": "F1", "delays": ["M8"], "longest": 5, "size": 2 },
+                { "black": ["J8", "K8", "L8", "M8"], "white": ["N8", "A1", "F1"], "move": "I8", "longest": 5, "size": 2 },
+                { "black": ["J8", "K8", "L8", "C3"], "white": ["N8", "A1", "F1"], "move": "E5", "longest": 3, "size": 1 },
+                { "black": ["J8", "K8", "L8", "M8", "C3"], "white": ["N8", "A1", "F1", "I8"], "move": "E5", "longest": 3, "size": 1 }
+            ]
+        }"#;
+        let book = Book::new(Playbook::parse(&change(text.into()))?)?;
+        book.check_numbers()?;
+        Delays::new(&book).check()
+    }
+
+    #[test]
+    fn a_four_that_changes_nothing_is_a_delay() {
+        delayed(|text| text).unwrap();
+        // Counted, it would add two positions.
+        let counted = delayed(|text| text.replace(r#""delays": ["M8"], "#, ""));
+        assert!(counted.unwrap_err().contains("size 3, counted 5"));
+    }
+
+    #[test]
+    fn a_reply_that_does_more_is_no_delay() {
+        // The last move differs from the one without the four.
+        let other = delayed(|text| {
+            let at = text.rfind("E5").unwrap();
+            format!("{}E6{}", &text[..at], &text[at + 2..])
+        });
+        assert!(other.unwrap_err().contains("M8 does more"));
+        // Not a four.
+        let quiet = delayed(|text| {
+            text.replace(r#"["M8"]"#, r#"["C3"]"#)
+                .replacen(
+                    r#""longest": 7, "size": 3"#,
+                    r#""longest": 9, "size": 4"#,
+                    1,
+                )
+                .replacen(
+                    r#""longest": 5, "size": 2"#,
+                    r#""longest": 7, "size": 3"#,
+                    1,
+                )
+        });
+        assert!(quiet.unwrap_err().contains("C3 does more"));
     }
 }

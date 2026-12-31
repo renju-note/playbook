@@ -38,6 +38,9 @@ pub struct Book {
     index: HashMap<Key, usize>,
     /// For each position, those that a reply to its move leads to.
     next: Vec<Vec<usize>>,
+    /// The same without the replies that only delay the loss: what the
+    /// numbers count.
+    counted: Vec<Vec<usize>>,
 }
 
 impl Book {
@@ -66,6 +69,10 @@ impl Book {
             if !moves.iter().all(|&p| rules::is_legal(&board, winner, p)) {
                 return wrong("a move is not legal");
             }
+            let led = moves.iter().map(|&p| Key::of(&board.with_stone(winner, p)));
+            if led.collect::<HashSet<_>>().len() != moves.len() {
+                return wrong("a move is told twice, or two that symmetry makes the same");
+            }
             if index.insert(Key::of(&board), i).is_some() {
                 return wrong("here twice");
             }
@@ -75,10 +82,14 @@ impl Book {
             winner,
             index,
             next: vec![],
+            counted: vec![],
         };
-        book.next = (0..book.file.positions.len())
+        let all = 0..book.file.positions.len();
+        book.next = all
+            .clone()
             .map(|i| book.followers(&book.after(i)))
             .collect();
+        book.counted = all.map(|i| book.without_delays(i)).collect();
         Ok(book)
     }
 
@@ -90,18 +101,18 @@ impl Book {
             true => self.find(&opening).into_iter().collect(),
             false => self.followers(&opening),
         };
-        let reached = self.reach(roots);
+        let reached = reach(&self.next, roots);
         let positions = self.file.positions.iter().enumerate();
         if let Some((_, lost)) = positions.into_iter().find(|(i, _)| !reached.contains(i)) {
             return Err(format!("{lost}: the opening does not lead here"));
         }
         for (i, position) in self.file.positions.iter().enumerate() {
             let wrong = |what: String| Err(format!("{position}: {what}"));
-            let size = self.reach(vec![i]).len();
+            let size = reach(&self.counted, vec![i]).len();
             if position.size != size {
                 return wrong(format!("size {}, counted {size}", position.size));
             }
-            for &j in &self.next[i] {
+            for &j in &self.counted[i] {
                 let after = &self.file.positions[j];
                 if position.longest < after.longest + 2 {
                     return wrong(format!("longest is less than from {after}"));
@@ -125,6 +136,36 @@ impl Book {
         position.board().with_stone(self.winner, position.best())
     }
 
+    /// The winner's move on `board`: in more than one place if the position
+    /// is symmetric, none if it is not in the file.
+    pub fn answers(&self, board: &Board) -> Vec<Point> {
+        let Some(i) = self.find(board) else {
+            return vec![];
+        };
+        let position = &self.file.positions[i];
+        let own = position.board();
+        let fits = |s: &u8| {
+            [Player::Black, Player::White].into_iter().all(|player| {
+                let mut stones = own.stones(player);
+                stones.all(|p| board.stone(turned(p, *s)) == Some(player))
+            })
+        };
+        let turns = (0..8).filter(fits);
+        turns.map(|s| turned(position.best(), s)).collect()
+    }
+
+    fn without_delays(&self, i: usize) -> Vec<usize> {
+        let after = self.after(i);
+        let loser = self.winner.opponent();
+        let delays = self.file.positions[i].delays().into_iter();
+        let left_out: Vec<usize> = delays
+            .filter(|&p| after.stone(p).is_none())
+            .filter_map(|p| self.find(&after.with_stone(loser, p)))
+            .collect();
+        let next = self.next[i].iter().copied();
+        next.filter(|j| !left_out.contains(j)).collect()
+    }
+
     /// The positions that a reply on `board` leads to.
     fn followers(&self, board: &Board) -> Vec<usize> {
         let loser = self.winner.opponent();
@@ -136,17 +177,18 @@ impl Book {
         found.dedup();
         found
     }
+}
 
-    fn reach(&self, from: Vec<usize>) -> HashSet<usize> {
-        let mut seen: HashSet<usize> = from.iter().copied().collect();
-        let mut rest = from;
-        while let Some(i) = rest.pop() {
-            for &j in &self.next[i] {
-                if seen.insert(j) {
-                    rest.push(j);
-                }
+/// The positions that `next` leads to from those of `from`, these included.
+fn reach(next: &[Vec<usize>], from: Vec<usize>) -> HashSet<usize> {
+    let mut seen: HashSet<usize> = from.iter().copied().collect();
+    let mut rest = from;
+    while let Some(i) = rest.pop() {
+        for &j in &next[i] {
+            if seen.insert(j) {
+                rest.push(j);
             }
         }
-        seen
     }
+    seen
 }

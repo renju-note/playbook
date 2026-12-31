@@ -14,12 +14,13 @@ Winning lines of [Renju](https://www.renju.net/rules/) openings, as JSON: for ea
 [`schema/playbook-v1.schema.json`](schema/playbook-v1.schema.json) is the JSON Schema of the files, and describes each field.
 
 ```json
-{"black":["H8","J6"],"white":["H9"],"move":"G8","longest":73,"size":990}
+{"black":["H8","J6"],"white":["H9"],"move":"G8","longest":73,"size":724}
 ```
 
 - **A position has the winner to move**, and `move` is the move that is proven to win.
 - **A position is there once.** To look one up, try the eight ways of turning and mirroring the board; the order of the moves does not matter.
 - **A reply that leads to no position of the file loses** to a mate by fours or threats (VCF or VCT). Files leave those mates out: a solver such as [quintet](https://github.com/renju-note/quintet) finds them.
+- **`delays` are replies that only put off the loss**: a four after whose block the win goes on as if neither had been played. The positions after it are in the file, so that it has its answer, but `longest`, `size` and `estimate` leave it out.
 - **`estimate` is not proven.** It says how hard the win is by an engine's values, and which other moves look good. A file may have none.
 
 A change that breaks readers of the format gets a new version, with a schema of its own.
@@ -29,7 +30,7 @@ A change that breaks readers of the format gets a new version, with a schema of 
 `playbook-check` is a Rust program that relies on nothing but the rules and quintet.
 
 ```sh
-cargo run --release -- playbooks/*.json          # format, legality and numbers: seconds
+cargo run --release -- playbooks/*.json          # format, legality, delays and numbers: seconds
 cargo run --release -- --proof playbooks/D13-yusei.json   # every reply loses: minutes
 ```
 
